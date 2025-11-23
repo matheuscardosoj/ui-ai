@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Temporal Social</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+      integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
+      crossorigin="anonymous"
+    />
+    <link href="styles.css" rel="stylesheet" />
+  </head>
+  <body>
+    <nav class="navbar bg-white border-bottom sticky-top">
+      <div
+        class="container app-container d-flex align-items-center justify-content-between py-2"
+      >
+        <a class="navbar-brand text-dark text-decoration-none" href="#feed"
+          >Temporal Social</a
+        >
+        <div id="header-user" class="d-flex align-items-center gap-2"></div>
+      </div>
+    </nav>
+    <main class="container app-container py-3">
+      <div class="tab-nav d-flex gap-2 mb-3">
+        <button class="tab-btn active" data-tab="feed">Feed</button>
+        <button class="tab-btn" data-tab="profile">Perfil</button>
+        <button class="tab-btn" data-tab="people">Pessoas</button>
+      </div>
+      <!-- Card de usuário manual removido; usamos login e localStorage agora. -->
+
+      <!-- FEED TAB -->
+      <section id="tab-feed" class="tab-section">
+        <div class="row g-3">
+          <div class="col-12 col-lg-8">
+            <div class="card-ui p-3 mb-3 composer">
+              <div class="d-flex gap-2">
+                <div class="avatar" id="composer-avatar">?</div>
+                <div class="flex-grow-1">
+                  <textarea
+                    id="content"
+                    rows="3"
+                    class="form-control"
+                    placeholder="O que está acontecendo?"
+                  ></textarea>
+                  <div class="text-end mt-2">
+                    <button
+                      class="btn btn-primary btn-sm"
+                      onclick="createPost()"
+                    >
+                      Postar
+                    </button>
+                    <button
+                      class="btn btn-outline-secondary btn-sm"
+                      onclick="loadTimeline()"
+                    >
+                      Atualizar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <h3 class="h5 m-0">Feed</h3>
+            </div>
+            <div id="timeline-list" class=""></div>
+            <pre id="out-timeline" class="d-none"></pre>
+          </div>
+          <div class="col-12 col-lg-4">
+            <div class="card-ui p-3">
+              <div class="small-muted">Dica</div>
+              <div class="mt-1">
+                Siga pessoas na aba <strong>Pessoas</strong> para ver mais
+                conteúdo no seu feed.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PROFILE TAB -->
+      <section id="tab-profile" class="tab-section" style="display: none">
+        <div class="row g-3">
+          <div class="col-12 col-lg-8">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <h3 class="h5 m-0">Meu perfil</h3>
+            </div>
+            <div id="profile-posts"></div>
+            <pre id="out-profile-posts-raw" class="d-none"></pre>
+          </div>
+          <div class="col-12 col-lg-4">
+            <div class="card-ui p-3">
+              <div class="fw-semibold mb-2">Relações</div>
+              <div class="row">
+                <div class="col-12">
+                  <div class="small-muted mb-1">Seguindo</div>
+                  <ul id="rel-following" class="list-unstyled mb-3"></ul>
+                </div>
+                <div class="col-12">
+                  <div class="small-muted mb-1">Seguidores</div>
+                  <ul id="rel-followers" class="list-unstyled mb-0"></ul>
+                </div>
+              </div>
+              <pre id="out-rel" class="d-none"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PEOPLE TAB -->
+      <section id="tab-people" class="tab-section" style="display: none">
+        <div class="row g-3">
+          <div class="col-12 col-lg-8">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <h3 class="h5 m-0">Pessoas sugeridas</h3>
+              <button
+                class="btn btn-outline-secondary btn-sm"
+                onclick="loadSuggestions()"
+              >
+                Atualizar
+              </button>
+            </div>
+            <div id="suggestions" class="list-group"></div>
+          </div>
+          <div class="col-12 col-lg-4">
+            <div class="card-ui p-3">
+              <div class="small-muted">Dica</div>
+              <div class="mt-1">
+                Você também pode ver quem te segue na aba
+                <strong>Perfil</strong>.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Removed system tab content -->
+
+    <script>
+      async function jfetch(url, opts) {
+        const res = await fetch(url, opts);
+        const text = await res.text();
+        try {
+          return { status: res.status, data: JSON.parse(text) };
+        } catch {
+          return { status: res.status, data: text };
+        }
+      }
+      function getCurrentUser() {
+        try {
+          return JSON.parse(localStorage.getItem("currentUser")) || null;
+        } catch {
+          return null;
+        }
+      }
+      function setHeaderUser() {
+        const u = getCurrentUser();
+        const el = document.getElementById("header-user");
+        if (!el) return;
+        if (!u) {
+          el.innerHTML = "<a href='/' class='btn btn-sm btn-primary'>Login</a>";
+          return;
+        }
+        el.innerHTML = `
+              <div class='d-flex align-items-center gap-2'>
+                ${avatarHtml(u.username, 32)}
+                <strong>@${u.username}</strong>
+                <button id='btn-logout' class='btn btn-sm btn-outline-secondary'>Sair</button>
+              </div>`;
+        document.getElementById("btn-logout")?.addEventListener("click", () => {
+          localStorage.removeItem("currentUser");
+          location.href = "/";
+        });
+      }
+      function show(id, data) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove("d-none");
+        el.textContent =
+          typeof data === "string" ? data : JSON.stringify(data, null, 2);
+      }
+
+      function formatDate(v) {
+        try {
+          return new Date(v).toLocaleString();
+        } catch {
+          return v;
+        }
+      }
+
+      // Small helper to render an avatar with the first initial
+      function avatarHtml(name, size = 32) {
+        const initial = (name || "?").charAt(0).toUpperCase();
+        const fontSize = Math.floor(size * 0.45);
+        return `<div class='rounded-circle bg-dark text-white d-flex align-items-center justify-content-center' style='width:${size}px;height:${size}px;font-size:${fontSize}px;'>${initial}</div>`;
+      }
+
+      function renderPosts(containerId, posts) {
+        const box = document.getElementById(containerId);
+        if (!box) return;
+        box.innerHTML = "";
+        if (!posts || posts.length === 0) {
+          box.innerHTML = '<div class="text-muted">Sem posts ainda</div>';
+          return;
+        }
+        posts.forEach((p) => {
+          const initial = (p.username || "user" + p.user_id)
+            .charAt(0)
+            .toUpperCase();
+          const html = `
+      <div class="card-ui post-card p-3 mb-3">
+        <div class="d-flex justify-content-between">
+          <div class="d-flex align-items-center gap-2">
+            <div class="avatar">${initial}</div>
+            <div class="d-flex flex-column">
+              <span class="username">@${p.username || "user" + p.user_id}</span>
+              <span class="small-muted">${formatDate(p.created_at)}</span>
+            </div>
+          </div>
+        </div>
+        <div class="mt-2">${(p.content || "").replace(/</g, "&lt;")}</div>
+        <div class="post-actions mt-2 d-flex gap-2 align-items-center">
+          <button class="btn btn-sm btn-light" data-like data-post-id="${
+            p.id
+          }">${p.liked ? "Descurtir" : "Curtir"}</button>
+          <span class="small-muted" data-like-count="${p.id}">${
+            p.like_count ?? 0
+          } curtidas</span>
+          <button class="btn btn-sm btn-light" data-toggle-comments data-post-id="${
+            p.id
+          }">Comentar</button>
+          <span class="small-muted" data-comment-count="${p.id}">${
+            p.comment_count ?? 0
+          } comentários</span>
+        </div>
+        <div class="mt-2 d-none" data-comments-box="${p.id}">
+          <div class="d-flex gap-2 align-items-start mb-2">
+            <textarea class="form-control" rows="2" placeholder="Escreva um comentário..." data-comment-input="${
+              p.id
+            }"></textarea>
+            <button class="btn btn-primary btn-sm" data-send-comment data-post-id="${
+              p.id
+            }">Enviar</button>
+          </div>
+          <div class="list-group" data-comments-list="${p.id}"></div>
+        </div>
+      </div>`;
+          const wrapper = document.createElement("div");
+          wrapper.innerHTML = html;
+          box.appendChild(wrapper.firstElementChild);
+        });
+
+        // Bind actions for likes and comments
+        box.querySelectorAll("[data-like]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const postId = btn.getAttribute("data-post-id");
+            const uid = currentId();
+            if (!uid) return;
+            const isDescurtir =
+              btn.textContent.trim().toLowerCase() === "descurtir";
+            const url = isDescurtir
+              ? `/posts/${postId}/unlike`
+              : `/posts/${postId}/like`;
+            const r = await jfetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ userId: uid }),
+            });
+            if (r.status === 200 || r.status === 201) {
+              const countEl = box.querySelector(
+                `[data-like-count="${postId}"]`
+              );
+              if (countEl)
+                countEl.textContent = `${r.data.like_count} curtidas`;
+              btn.textContent = isDescurtir ? "Curtir" : "Descurtir";
+            } else {
+              alert("Não foi possível atualizar a curtida.");
+            }
+          });
+        });
+
+        box.querySelectorAll("[data-toggle-comments]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const postId = btn.getAttribute("data-post-id");
+            const boxEl = box.querySelector(`[data-comments-box="${postId}"]`);
+            if (!boxEl) return;
+            const hidden = boxEl.classList.contains("d-none");
+            boxEl.classList.toggle("d-none");
+            if (hidden) {
+              await loadComments(postId);
+            }
+          });
+        });
+
+        box.querySelectorAll("[data-send-comment]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const postId = btn.getAttribute("data-post-id");
+            const uid = currentId();
+            if (!uid) return;
+            const input = box.querySelector(`[data-comment-input="${postId}"]`);
+            const content = (input?.value || "").trim();
+            if (!content) return;
+            const r = await jfetch(`/posts/${postId}/comments`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ userId: uid, content }),
+            });
+            if (r.status === 201) {
+              input.value = "";
+              await loadComments(postId);
+              // update comment count quickly
+              const countEl = box.querySelector(
+                `[data-comment-count="${postId}"]`
+              );
+              if (countEl) {
+                const current = countEl.textContent.match(/\d+/);
+                const n = current ? parseInt(current[0], 10) + 1 : 1;
+                countEl.textContent = `${n} comentários`;
+              }
+            } else {
+              alert("Não foi possível enviar o comentário.");
+            }
+          });
+        });
+      }
+
+      async function loadComments(postId) {
+        const list = document.querySelector(`[data-comments-list="${postId}"]`);
+        if (!list) return;
+        list.innerHTML = '<div class="small-muted p-2">Carregando...</div>';
+        const r = await jfetch(`/posts/${postId}/comments`);
+        if (r.status !== 200) {
+          list.innerHTML = '<div class="text-danger p-2">Erro</div>';
+          return;
+        }
+        const comments = r.data.comments || [];
+        if (comments.length === 0) {
+          list.innerHTML = '<div class="small-muted p-2">Sem comentários</div>';
+          return;
+        }
+        list.innerHTML = comments
+          .map(
+            (c) => `
+          <div class='list-group-item'>
+            <div class='d-flex align-items-start gap-2'>
+              ${avatarHtml(c.username, 28)}
+              <div>
+                <div class='small'><strong>@${
+                  c.username
+                }</strong> <span class='small-muted'>${formatDate(
+              c.created_at
+            )}</span></div>
+                <div>${(c.content || "").replace(/</g, "&lt;")}</div>
+              </div>
+            </div>
+          </div>
+        `
+          )
+          .join("");
+      }
+
+      // Health check functions removed with system tab
+
+      // Tabs
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const tab = btn.dataset.tab;
+          document
+            .querySelectorAll(".tab-btn")
+            .forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          document.querySelectorAll(".tab-section").forEach((sec) => {
+            sec.style.display = sec.id === "tab-" + tab ? "block" : "none";
+          });
+        });
+      });
+
+      function currentId() {
+        const u = getCurrentUser();
+        return u ? Number(u.id) : NaN;
+      }
+
+      // Funções de criação manual removidas (uso da tela de login)
+
+      async function createPost() {
+        const userId = currentId();
+        const content = document.getElementById("content").value.trim();
+        if (!userId) return; // protegido por login
+        if (!content) return; // sem conteúdo, não faz nada
+        const r = await jfetch("/posts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId, content }),
+        });
+        // Em caso de sucesso, limpa o composer e atualiza listas
+        if (r.status === 201) {
+          document.getElementById("content").value = "";
+        }
+        loadTimeline();
+        loadProfilePosts();
+      }
+
+      async function loadTimeline() {
+        const userId = currentId();
+        if (!userId)
+          return (document.getElementById("timeline-list").innerHTML =
+            '<div class="text-danger">Defina usuário atual</div>');
+        const r = await jfetch("/timeline/" + userId);
+        if (r.status === 200) {
+          renderPosts("timeline-list", r.data.posts);
+        } else {
+          document.getElementById("timeline-list").innerHTML =
+            "<pre>" + JSON.stringify(r, null, 2) + "</pre>";
+        }
+      }
+
+      // listUsers removido completamente
+      async function loadRelations() {
+        const uid = currentId();
+        const flwEl = document.getElementById("rel-following");
+        const fwsEl = document.getElementById("rel-followers");
+        if (!uid) {
+          if (flwEl) flwEl.innerHTML = "";
+          if (fwsEl) fwsEl.innerHTML = "";
+          return;
+        }
+        const r = await jfetch("/relations/" + uid);
+        if (r.status !== 200) return;
+        const following = r.data.following || [];
+        const followers = r.data.followers || [];
+        if (flwEl)
+          flwEl.innerHTML = following
+            .map(
+              (u) =>
+                `<li class='d-flex align-items-center gap-2 mb-1'>
+            <div class='rounded-circle bg-dark text-white d-flex align-items-center justify-content-center' style='width:32px;height:32px;font-size:14px;'>${(u.username ||
+              "?")[0].toUpperCase()}</div>
+            <div class='flex-grow-1'>
+              <strong>@${u.username}</strong>
+            </div>
+            <button class='btn btn-sm btn-outline-danger' data-unfollow='${
+              u.id
+            }'>Unfollow</button>
+          </li>`
+            )
+            .join("");
+        if (fwsEl)
+          fwsEl.innerHTML = followers
+            .map(
+              (u) =>
+                `<li class='d-flex align-items-center gap-2 mb-1'>
+            <div class='rounded-circle bg-dark text-white d-flex align-items-center justify-content-center' style='width:32px;height:32px;font-size:14px;'>${(u.username ||
+              "?")[0].toUpperCase()}</div>
+            <div><strong>@${u.username}</strong></div>
+          </li>`
+            )
+            .join("");
+        flwEl?.querySelectorAll("[data-unfollow]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const followerId = uid;
+            const followeeId = Number(btn.getAttribute("data-unfollow"));
+            const r2 = await jfetch("/unfollow", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ followerId, followeeId }),
+            });
+            show("out-unfollow", r2);
+            loadRelations();
+            loadTimeline();
+            loadSuggestions();
+          });
+        });
+      }
+
+      async function loadProfilePosts() {
+        const uid = currentId();
+        if (!uid) {
+          document.getElementById("profile-posts").innerHTML =
+            '<div class="text-danger">Defina usuário atual</div>';
+          return;
+        }
+        const r = await jfetch(`/users/${uid}/posts`);
+        if (r.status === 200) {
+          renderPosts("profile-posts", r.data.posts);
+        } else {
+          document.getElementById("profile-posts").innerHTML =
+            "<pre>" + JSON.stringify(r, null, 2) + "</pre>";
+        }
+      }
+
+      async function loadSuggestions() {
+        const uid = currentId();
+        const box = document.getElementById("suggestions");
+        if (!box) return;
+        if (!uid) {
+          box.innerHTML = "<div class='text-danger'>Defina usuário atual</div>";
+          return;
+        }
+        let r = await jfetch(`/suggestions/${uid}`);
+        let suggestions = [];
+        let ru;
+        if (r.status === 200) {
+          suggestions = r.data.suggestions || [];
+          // Cross-check with followed set to ensure not showing already-followed users
+          ru = await jfetch(`/users?viewer=${uid}`);
+          if (ru.status === 200) {
+            const followedIds = new Set(
+              (ru.data.users || []).filter((u) => u.followed).map((u) => u.id)
+            );
+            suggestions = suggestions.filter((u) => !followedIds.has(u.id));
+          }
+        }
+        // Fallback: compute from /users?viewer when suggestions not available or empty
+        if (r.status !== 200 || suggestions.length === 0) {
+          ru = ru || (await jfetch(`/users?viewer=${uid}`));
+          if (ru.status === 200) {
+            suggestions = (ru.data.users || [])
+              .filter((u) => !u.isViewer && !u.followed)
+              .slice(0, 20);
+          }
+        }
+        box.innerHTML = "";
+        if (!suggestions || suggestions.length === 0) {
+          box.innerHTML = "<div class='text-muted'>Sem sugestões</div>";
+          return;
+        }
+        suggestions.forEach((u) => {
+          const item = document.createElement("div");
+          item.className =
+            "list-group-item d-flex justify-content-between align-items-center";
+          item.innerHTML = `
+                <div class='d-flex align-items-center gap-2'>
+                  ${avatarHtml(u.username, 28)}
+                  <div><strong>@${u.username}</strong></div>
+                </div>
+                <button class='btn btn-sm btn-outline-primary' data-id='${
+                  u.id
+                }'>Seguir</button>`;
+          item.querySelector("button").addEventListener("click", async (e) => {
+            const followerId = currentId();
+            const followeeId = Number(e.target.getAttribute("data-id"));
+            const r2 = await jfetch("/follow", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ followerId, followeeId }),
+            });
+            show("out-follow", r2);
+            loadSuggestions();
+            loadTimeline();
+            loadRelations();
+            // feed não tem mais sugestões
+          });
+          box.appendChild(item);
+        });
+      }
+
+      // loadSuggestionsInto removido
+
+      function refreshAll() {
+        setHeaderUser();
+        loadTimeline();
+        loadProfilePosts();
+        loadRelations();
+        loadSuggestions();
+      }
+
+      // Tabs (redefinido para carregar conteúdo automaticamente)
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const tab = btn.dataset.tab;
+          document
+            .querySelectorAll(".tab-btn")
+            .forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          document.querySelectorAll(".tab-section").forEach((sec) => {
+            sec.style.display = sec.id === "tab-" + tab ? "block" : "none";
+          });
+          if (tab === "feed") loadTimeline();
+          if (tab === "profile") {
+            loadProfilePosts();
+            loadRelations();
+          }
+          if (tab === "people") loadSuggestions();
+          location.hash = tab;
+        });
+      });
+      // Init fluxo de login
+      (function init() {
+        const u = getCurrentUser();
+        if (!u) {
+          location.href = "/";
+          return;
+        }
+        setHeaderUser();
+        const hash = (location.hash || "#people").replace("#", "");
+        const btn =
+          document.querySelector(`.tab-btn[data-tab='${hash}']`) ||
+          document.querySelector(`.tab-btn[data-tab='people']`);
+        btn?.click();
+      })();
+    </script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+      integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
+      crossorigin="anonymous"
+    ></script>
+  </body>
+</html>

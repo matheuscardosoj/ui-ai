@@ -1,0 +1,26 @@
+{
+  "name": "temporal-social",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cross-env NODE_ENV=development node src/index.js",
+    "start": "cross-env NODE_ENV=production node src/index.js",
+    "migrate": "node scripts/migrate.js",
+    "dc:up": "docker compose up -d",
+    "dc:down": "docker compose down",
+    "smoke": "node scripts/smoke.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "pg": "^8.12.0",
+    "neo4j-driver": "^5.23.0",
+    "node-fetch": "^3.3.2",
+    "bcryptjs": "^2.4.3",
+    "@influxdata/influxdb-client": "^1.35.0"
+  },
+  "devDependencies": {
+    "cross-env": "^7.0.3"
+  }
+}

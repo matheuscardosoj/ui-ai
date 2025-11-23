@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: postgres:15
+    container_name: pg-temporal-social
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: temporal_social
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-postgres}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  memgraph:
+    image: memgraph/memgraph:latest
+    container_name: memgraph-social
+    restart: unless-stopped
+    ports:
+      - "7687:7687" # Bolt
+      - "3001:3000" # Memgraph Lab (mapeado para 3001 no host para não conflitar com a API)
+    # Ajuste vm.max_map_count se necessário na máquina host/WSL.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo 'RETURN 1;' | mg_console || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pg_data:
