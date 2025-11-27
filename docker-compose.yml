@@ -26,10 +26,32 @@ services:
       - "3001:3000" # Memgraph Lab (mapeado para 3001 no host para não conflitar com a API)
     # Ajuste vm.max_map_count se necessário na máquina host/WSL.
     healthcheck:
-      test: ["CMD", "bash", "-c", "echo 'RETURN 1;' | mg_console || exit 1"]
+      test: ["CMD", "bash", "-c", "echo 'RETURN 1;' | mgconsole || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  influxdb:
+    image: influxdb:2.7
+    container_name: influx-temporal
+    restart: unless-stopped
+    ports:
+      - "8086:8086"
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUX_USER:-admin}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_PASSWORD:-12345678}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUX_ORG:-social}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUX_BUCKET:-temporal_social}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN}
+    volumes:
+      - influx_data:/var/lib/influxdb2
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8086/health"]
       interval: 15s
       timeout: 5s
       retries: 5
 
 volumes:
   pg_data:
+  influx_data:
